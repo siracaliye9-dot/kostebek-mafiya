@@ -54,7 +54,7 @@ jobs:
           grep -q 'android.permission.VIBRATE' $MANIFEST || sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />#' $MANIFEST
           sed -i 's#<activity#<activity android:screenOrientation="portrait"#' $MANIFEST
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"1.5.${{ github.run_number }}\"/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.6.${{ github.run_number }}\"/" android/app/build.gradle
 
       - name: Veb faylları Android-ə köçür
         run: npx cap sync android
@@ -73,7 +73,7 @@ jobs:
       - name: APK-nı adlandır
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Kostebek-Mafiya-v1.5.${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Kostebek-Mafiya-v1.6.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -83,8 +83,8 @@ jobs:
       - name: Releases bölməsinə yüklə
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.${{ github.run_number }}
-          name: Köstəbək & Mafiya v1.5.${{ github.run_number }}
+          tag_name: v1.6.${{ github.run_number }}
+          name: Köstəbək & Mafiya v1.6.${{ github.run_number }}
           body: |
             📱 Telefona yükləmək üçün aşağıdakı **.apk** faylını açın.
             🌐 iPhone / brauzer versiyası: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/

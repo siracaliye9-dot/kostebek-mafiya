@@ -2988,6 +2988,7 @@
             playerNames = [];
         } else {
             leaveOnline(true);
+            clearSession();
             playMode = 'local';
             if (net.localBackup) playerNames = net.localBackup;
             net.localBackup = null;
@@ -3031,6 +3032,7 @@
         setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} }, 250);
         if (playMode === 'online') playerNames = [];
         if (!silent) {
+            clearSession();
             switchScreen('screen-setup');
             refreshOnlineSetupUI();
         }
@@ -3121,6 +3123,7 @@
         if (net.guests.length === 0) html += `<div class="status-line">Hələ heç kim qoşulmayıb…</div>`;
         box.innerHTML = html;
         // qonaqlara lobbi siyahısı
+        saveHostSession();
         const lobby = { t: 'lobby', code: net.code, players: currentRoster().map(x => x.name) };
         net.guests.forEach(g => sendTo(g, lobby));
         refreshOnlineSetupUI();
@@ -3190,6 +3193,16 @@
 
     function hostOnData(g, d) {
         if (!d || typeof d !== 'object') return;
+        if (d.t === 'sync') {
+            if (hostRound) {
+                const idx = hostRound.slots.findIndex(s => s.cid === g.cid);
+                if (idx >= 0) sendTo(g, hostRound.cards[idx]);
+                sendTo(g, { t: 'state', s: buildPublicState() });
+            } else {
+                sendTo(g, { t: 'lobby', code: net.code, players: currentRoster().map(x => x.name) });
+            }
+            return;
+        }
         if (d.t === 'vote' && hostRound) {
             const voter = hostRound.slots.findIndex(s => s.cid === g.cid);
             hostRegisterVote(voter, Number(d.target));
@@ -3304,6 +3317,7 @@
         if (net.role !== 'host' || !hostRound) return;
         const s = buildPublicState();
         net.guests.forEach(g => sendTo(g, { t: 'state', s }));
+        saveHostSession();
         if (!og) og = { card: null, s: null, timerEnd: 0, myVote: null, flipped: false };
         applyState(s);
         if (hostRound.kind === 'mafia' && $('screen-mafia-board').classList.contains('active')) renderMafiaBoard();
@@ -3429,6 +3443,7 @@
     function hostBackToLobby() {
         hostRound = null;
         og = null;
+        saveHostSession();
         net.guests.forEach(g => sendTo(g, { t: 'toLobby' }));
         net.guests = net.guests.filter(g => g.online);
         $('mafia-online-tools').style.display = 'none';
@@ -3456,10 +3471,17 @@
         peer.on('open', () => { if (net.peer === peer) guestConnect(); });
         peer.on('error', err => {
             if (net.peer !== peer) return;
-            setNetStatus('guest', 'off', netErrText(err));
-            if (err.type === 'peer-unavailable' && og) {
+            if (err.type === 'peer-unavailable' && (og || restoring)) {
+                if (restoring && ++restoreTries > 25) {
+                    restoring = false; clearSession();
+                    setNetStatus('guest', 'off', 'Otaq artıq bağlanıb.');
+                    return;
+                }
+                setNetStatus('guest', 'wait', 'Aparıcı gözlənilir, yenidən qoşulur…');
                 setTimeout(() => { if (net.peer === peer && net.role === 'guest') guestConnect(); }, 3000);
+                return;
             }
+            setNetStatus('guest', 'off', netErrText(err));
         });
         peer.on('disconnected', () => {
             setTimeout(() => { try { if (net.peer === peer && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500);
@@ -3486,6 +3508,8 @@
         if (!d || typeof d !== 'object') return;
         switch (d.t) {
             case 'welcome':
+                restoring = false;
+                saveGuestSession();
                 setNetStatus('guest', 'on', `Qoşuldun ✓ (${d.name})`);
                 beep(700, 'triangle', 0.1);
                 break;
@@ -3811,6 +3835,148 @@
         guestJoinRoom();
     }
 
+    // =====================================================================
+    // v16: OYUNA GERİ QAYITMA — zəng, səhifə yenilənməsi, proqramın bağlanması
+    // =====================================================================
+    const SESSION_KEY = 'kb_session_v16';
+    const SESSION_MAX_MS = 4 * 60 * 60 * 1000;
+    let restoring = false;
+    let restoreTries = 0;
+
+    function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+
+    function saveGuestSession() {
+        if (net.role !== 'guest') return;
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify({ role: 'guest', code: net.code, name: net.myName, t: Date.now() })); } catch (e) {}
+    }
+
+    function saveHostSession() {
+        if (net.role !== 'host') return;
+        const R = hostRound;
+        const data = {
+            role: 'host', code: net.code, name: net.myName, hostPlays: net.hostPlays, t: Date.now(),
+            guests: net.guests.map(g => ({ cid: g.cid, name: g.name })),
+            gameType, moleIdx, currentPair, mafiaAssignedRoles, mafiaIsNight, mafiaDayNum,
+            eliminated: [...eliminatedSet],
+            round: R ? {
+                kind: R.kind, slots: R.slots, cards: R.cards, banner: R.banner, phase: R.phase,
+                votes: [...R.votes.entries()], voteOpen: R.voteOpen, msg: R.msg, timerEnd: R.timerEnd,
+                firstSpeaker: R.firstSpeaker, result: R.result
+            } : null
+        };
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    // Qonaq: telefona qayıdanda (zəngdən sonra) vəziyyəti yenidən istə
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (net.role === 'guest') {
+            if (net.hostConn && net.hostConn.open) {
+                try { net.hostConn.send({ t: 'sync' }); } catch (e) {}
+            } else if (net.peer && !net.peer.destroyed) {
+                if (net.peer.disconnected) { try { net.peer.reconnect(); } catch (e) {} }
+                else guestConnect();
+            }
+        } else if (net.role === 'host' && net.peer && net.peer.disconnected && !net.peer.destroyed) {
+            try { net.peer.reconnect(); } catch (e) {}
+        }
+    });
+
+    function tryRestoreSession() {
+        let d = null;
+        try { d = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
+        if (!d || !d.code || !d.role || (Date.now() - (d.t || 0)) > SESSION_MAX_MS) { clearSession(); return; }
+        if (typeof Peer === 'undefined') return;
+        if (playMode !== 'online') setPlayMode('online');
+        $('online-my-name').value = d.name || '';
+        if (d.role === 'guest') {
+            $('online-join-code').value = d.code;
+            restoring = true; restoreTries = 0;
+            toast('🔄 Oyuna geri qayıdılır…', 3000);
+            guestJoinRoom();
+        } else {
+            restoreHost(d);
+        }
+    }
+
+    function restoreHost(d) {
+        net.role = 'host';
+        net.myName = d.name;
+        net.code = d.code;
+        net.hostPlays = d.hostPlays !== false;
+        $('host-plays-check').checked = net.hostPlays;
+        net.guests = (d.guests || []).map(g => ({ cid: g.cid, name: g.name, conn: null, online: false }));
+        if (d.gameType && d.gameType !== gameType) setGameType(d.gameType);
+        moleIdx = d.moleIdx; currentPair = d.currentPair || ['', ''];
+        mafiaAssignedRoles = d.mafiaAssignedRoles || [];
+        mafiaIsNight = d.mafiaIsNight !== false; mafiaDayNum = d.mafiaDayNum || 1;
+        eliminatedSet = new Set(d.eliminated || []);
+        $('host-room-code').innerText = net.code;
+        toast('🔄 Otaq bərpa olunur…', 3000);
+
+        if (d.round) {
+            const r = d.round;
+            hostRound = {
+                kind: r.kind, slots: r.slots, cards: r.cards, banner: r.banner, phase: r.phase,
+                votes: new Map(r.votes || []), voteOpen: !!r.voteOpen, msg: r.msg || '', timerEnd: r.timerEnd || 0,
+                firstSpeaker: r.firstSpeaker, result: r.result || null
+            };
+            playerNames = r.slots.map(x => x.name);
+            // raundda olub hələ siyahıda olmayanları da saxla
+            r.slots.forEach(sl => {
+                if (sl.cid !== 'host' && !net.guests.find(g => g.cid === sl.cid)) net.guests.push({ cid: sl.cid, name: sl.name, conn: null, online: false });
+            });
+            const hostIdx = r.slots.findIndex(x => x.cid === 'host');
+            og = { card: hostIdx >= 0 ? r.cards[hostIdx] : null, s: null, timerEnd: 0, myVote: null, flipped: false };
+        }
+        refreshOnlineSetupUI();
+        openHostPeer(0);
+
+        if (hostRound) {
+            if (hostRound.kind === 'mafia' && hostRound.phase !== 'over') {
+                $('mafia-online-tools').style.display = 'block';
+                $('mafia-vote-toggle-btn').innerText = hostRound.voteOpen ? '🔒 Səsverməni Bağla' : '🗳️ Telefonlarda Səsverməni Aç';
+                mafiaAdminReveal = false;
+                renderMafiaBoard();
+                switchScreen('screen-mafia-board');
+                broadcastState();
+            } else {
+                broadcastState();
+                switchScreen('screen-online-game');
+            }
+        } else {
+            syncRoster();
+        }
+    }
+
+    // Aparıcı peer-i eyni kodla aç (bərpa üçün; köhnə bağlantı serverdə hələ qalıbsa gözləyib təkrarla)
+    function openHostPeer(attempt) {
+        const code = net.code;
+        const peer = new Peer(ONLINE_PREFIX + code, peerOpts());
+        net.peer = peer;
+        setNetStatus('host', 'wait', attempt ? `Otaq bərpa olunur… (${attempt})` : 'Serverə qoşulur...');
+        peer.on('open', () => {
+            if (net.peer !== peer) return;
+            setNetStatus('host', 'on', 'Otaq bərpa olundu — oyunçular avtomatik qayıdır');
+            startFamilyBeacon();
+            requestWake();
+        });
+        peer.on('connection', conn => hostHandleConn(conn));
+        peer.on('error', err => {
+            if (net.peer !== peer) return;
+            if (err.type === 'unavailable-id' && attempt < 20 && net.role === 'host' && net.code === code) {
+                try { peer.destroy(); } catch (e) {}
+                setTimeout(() => { if (net.role === 'host' && net.code === code) openHostPeer(attempt + 1); }, 3000);
+                return;
+            }
+            setNetStatus('host', 'off', netErrText(err));
+        });
+        peer.on('disconnected', () => {
+            if (net.peer !== peer) return;
+            setTimeout(() => { try { if (net.peer === peer && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500);
+        });
+    }
+
     loadSavedData();
     syncVisualSettings();
     populateCategoryDropdown();
@@ -3831,6 +3997,8 @@
     } catch (e) {}
     if (typeof Peer === 'undefined') {
         document.getElementById('pmode-btn-online').title = 'Onlayn modul yüklənmədi';
+    } else if (!new URLSearchParams(location.search).get('room')) {
+        tryRestoreSession();
     }
 </script>
 </body>
