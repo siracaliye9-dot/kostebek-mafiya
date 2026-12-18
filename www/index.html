@@ -1261,6 +1261,11 @@
                     <input type="text" id="online-join-code" class="online-input code" maxlength="5" placeholder="KOD" autocomplete="off">
                     <button type="button" class="add-player-btn" style="padding:0 14px; font-size:0.9rem;" onclick="guestJoinRoom()">Qoşul ➜</button>
                 </div>
+                <div class="online-row" style="align-items:center;">
+                    <span style="font-size:0.8rem; font-weight:800; white-space:nowrap;">👪 Ailə kodu:</span>
+                    <input type="text" id="family-code-input" class="online-input code" style="letter-spacing:0.12em;" maxlength="12" placeholder="məs: ALIYEV" autocomplete="off" oninput="onFamilyCodeInput(this.value)">
+                </div>
+                <p class="status-line" id="family-status-line">Hamı eyni ailə kodunu yazsa, otaq açılanda proqramda bildiriş gələcək.</p>
                 <p class="status-line">Hər kəs öz telefonunda oynayır. İnternet lazımdır.</p>
             </div>
             <div id="online-host-box" style="display:none;">
@@ -1273,6 +1278,7 @@
                 </div>
                 <div class="room-code-big" id="host-room-code">-----</div>
                 <div class="status-line" id="host-status-line"><span class="dot"></span>Server gözlənilir...</div>
+                <div class="status-line" id="host-family-line"></div>
                 <label class="check-row"><input type="checkbox" id="host-plays-check" checked onchange="onHostPlaysChange(this.checked)"> Mən də oyunçuyam (Mafiyada adətən aparıcı oynamır)</label>
                 <div id="online-players-box"></div>
             </div>
@@ -1610,8 +1616,19 @@
             <ul>
                 <li><b>Bir telefonda:</b> telefon əldən-ələ ötürülür, hər kəs öz sözünə baxıb çarxı fırladır.</li>
                 <li><b>Onlayn:</b> aparıcı otaq yaradır, digərləri 5 hərfli kodla öz telefonlarından qoşulur. Sözlər, səsvermə və taymer hər kəsin telefonunda görünür.</li>
+                <li><b>👪 Ailə kodu:</b> hamı bir dəfə eyni ailə kodunu yazsın (məs: ALIYEV). Kimsə otaq açanda, proqramı açıq olan digər telefonlarda bildiriş çıxır — bir toxunuşla qoşulursunuz.</li>
             </ul>
         </div>
+    </div>
+</div>
+<div class="modal-backdrop" id="invite-modal">
+    <div class="modal-card" style="text-align:center;">
+        <div style="font-size:2.6rem;">🔔</div>
+        <h3 style="font-size:1.2rem; font-weight:900; margin:6px 0;" id="invite-title">Otaq açıldı!</h3>
+        <p class="sub-text" id="invite-sub" style="margin-bottom:12px;"></p>
+        <input type="text" id="invite-name" class="online-input" style="width:100%; margin-bottom:10px; display:none;" maxlength="18" placeholder="Adınızı yazın">
+        <button class="btn-primary" onclick="acceptInvite()">✅ Qoşul</button>
+        <button class="btn-secondary" onclick="dismissInvite()">Sonra</button>
     </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -3010,6 +3027,7 @@
         try { if (net.hostConn) net.hostConn.close(); } catch (e) {}
         net.role = null; net.peer = null; net.hostConn = null; net.guests = []; net.code = '';
         hostRound = null; og = null;
+        if (typeof stopFamilyBeacon === 'function') stopFamilyBeacon();
         setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} }, 250);
         if (playMode === 'online') playerNames = [];
         if (!silent) {
@@ -3037,6 +3055,7 @@
         peer.on('open', () => {
             if (net.peer !== peer) return;
             setNetStatus('host', 'on', 'Otaq hazırdır — kodu ailəyə göndərin');
+            startFamilyBeacon();
             beep(700, 'triangle', 0.12);
             requestWake();
         });
@@ -3678,6 +3697,120 @@
         return b;
     }
 
+    // =====================================================================
+    // v15: AİLƏ KODU — otaq açılanda ailə telefonlarına proqram içi bildiriş
+    // =====================================================================
+    let familyCode = (localStorage.getItem('kb_family_code_v14') || '').toUpperCase();
+    let beaconPeer = null;
+    let scanPeer = null;
+    let scanBusy = false;
+    let pendingInvite = null;
+    const dismissedInvites = new Set();
+
+    function famId(code) { return ONLINE_PREFIX + 'fam-' + code; }
+    function normFamily(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+
+    function onFamilyCodeInput(v) {
+        const n = normFamily(v);
+        familyCode = n.length >= 3 ? n : '';
+        localStorage.setItem('kb_family_code_v14', n);
+        $('family-status-line').innerText = familyCode
+            ? `✓ Ailə kodu: ${familyCode}. Bu kodlu otaq açılanda bildiriş gələcək.`
+            : 'Hamı eyni ailə kodunu yazsa (ən azı 3 simvol), otaq açılanda proqramda bildiriş gələcək.';
+    }
+
+    function startFamilyBeacon() {
+        stopFamilyBeacon();
+        if (!familyCode || net.role !== 'host' || typeof Peer === 'undefined') { $('host-family-line').innerText = ''; return; }
+        const bp = new Peer(famId(familyCode), peerOpts());
+        beaconPeer = bp;
+        bp.on('open', () => { $('host-family-line').innerText = `👪 "${familyCode}" ailəsinə bildiriş göndərilir`; });
+        bp.on('error', err => {
+            if (err.type === 'unavailable-id') $('host-family-line').innerText = '👪 Bu ailədə artıq başqa açıq otaq var';
+        });
+        bp.on('connection', c => {
+            c.on('open', () => {
+                try {
+                    c.send({ t: 'beacon', code: net.code, host: net.myName, game: gameType, count: currentRoster().length, playing: !!hostRound });
+                } catch (e) {}
+                setTimeout(() => { try { c.close(); } catch (e) {} }, 1500);
+            });
+        });
+    }
+
+    function stopFamilyBeacon() {
+        const bp = beaconPeer;
+        beaconPeer = null;
+        if (bp) { try { bp.destroy(); } catch (e) {} }
+    }
+
+    function familyScanTick() {
+        if (!familyCode || net.role || scanBusy || typeof Peer === 'undefined') return;
+        if (document.visibilityState !== 'visible') return;
+        if (!$('screen-setup').classList.contains('active')) return;
+        if ($('invite-modal').classList.contains('open')) return;
+        scanBusy = true;
+        const finish = () => { scanBusy = false; };
+        const doConnect = () => {
+            let done = false;
+            const c = scanPeer.connect(famId(familyCode), { reliable: true });
+            const timer = setTimeout(() => { if (!done) { done = true; try { c.close(); } catch (e) {} finish(); } }, 6000);
+            c.on('data', d => {
+                if (done) return;
+                done = true; clearTimeout(timer);
+                try { c.close(); } catch (e) {}
+                finish();
+                if (d && d.t === 'beacon' && d.code && !dismissedInvites.has(d.code) && !net.role) showInvite(d);
+            });
+            c.on('error', () => { if (!done) { done = true; clearTimeout(timer); finish(); } });
+        };
+        if (!scanPeer || scanPeer.destroyed) {
+            scanPeer = new Peer(peerOpts());
+            scanPeer.on('error', () => { scanBusy = false; });
+            scanPeer.on('disconnected', () => { try { scanPeer.reconnect(); } catch (e) {} });
+            scanPeer.on('open', () => doConnect());
+            setTimeout(() => { scanBusy = false; }, 8000);
+        } else if (scanPeer.open) {
+            doConnect();
+        } else {
+            scanBusy = false;
+        }
+    }
+    setInterval(familyScanTick, 5000);
+
+    function showInvite(d) {
+        pendingInvite = d;
+        const gameName = d.game === 'mafia' ? '🎭 Mafiya' : '🕵️ Köstəbək';
+        $('invite-title').innerText = `${d.host || 'Aparıcı'} otaq açdı!`;
+        $('invite-sub').innerText = `${gameName} • otaqda ${d.count || 0} nəfər${d.playing ? ' • raund gedir, növbətisinə qoşulacaqsan' : ''}\nKod: ${d.code}`;
+        const savedName = localStorage.getItem('kb_online_name_v14') || '';
+        const nameInp = $('invite-name');
+        nameInp.style.display = savedName ? 'none' : 'block';
+        nameInp.value = savedName;
+        $('invite-modal').classList.add('open');
+        beep(880, 'triangle', 0.15); setTimeout(() => beep(1100, 'triangle', 0.18), 160);
+        buzz([120, 80, 120]);
+    }
+
+    function dismissInvite() {
+        if (pendingInvite) dismissedInvites.add(pendingInvite.code);
+        pendingInvite = null;
+        $('invite-modal').classList.remove('open');
+    }
+
+    function acceptInvite() {
+        const d = pendingInvite;
+        if (!d) return;
+        const name = cleanName($('invite-name').value) || cleanName(localStorage.getItem('kb_online_name_v14'));
+        if (!name) { toast('Adınızı yazın'); $('invite-name').focus(); return; }
+        $('invite-modal').classList.remove('open');
+        pendingInvite = null;
+        if (playMode !== 'online') setPlayMode('online');
+        $('online-my-name').value = name;
+        $('online-join-code').value = d.code;
+        guestJoinRoom();
+    }
+
     loadSavedData();
     syncVisualSettings();
     populateCategoryDropdown();
@@ -3687,6 +3820,8 @@
     setGameType(gameType);
     renderPlayersSetup();
     document.getElementById('online-my-name').value = localStorage.getItem('kb_online_name_v14') || '';
+    document.getElementById('family-code-input').value = localStorage.getItem('kb_family_code_v14') || '';
+    onFamilyCodeInput(document.getElementById('family-code-input').value);
     try {
         const urlRoom = new URLSearchParams(location.search).get('room');
         if (urlRoom) {
