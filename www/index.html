@@ -1225,6 +1225,51 @@
             .brand-title { font-size: 0.95rem; }
             .app-shell { padding: 14px 13px 20px; }
         }
+        /* Ana ekrana əlavə et */
+        .install-banner {
+            display: none; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
+            border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+            background: color-mix(in srgb, var(--accent) 12%, transparent);
+        }
+        .install-banner.show { display: flex; }
+        .install-banner img { width: 38px; height: 38px; border-radius: 10px; }
+        .install-banner .ib-text { flex: 1; font-size: 0.8rem; font-weight: 700; line-height: 1.3; }
+        .install-banner .ib-text small { display: block; color: var(--text-secondary); font-weight: 600; }
+
+        /* Söhbət */
+        .chat-fab {
+            position: fixed; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 120;
+            width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer; font-size: 1.5rem;
+            background: linear-gradient(135deg, var(--primary), var(--primary-bright)); color: #fff;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.55); display: none;
+        }
+        .chat-fab.show { display: block; }
+        .chat-fab:active { transform: scale(0.93); }
+        .chat-badge {
+            position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 6px;
+            border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.75rem; font-weight: 900;
+            display: none; align-items: center; justify-content: center; border: 2px solid var(--bg-main);
+        }
+        .chat-badge.show { display: flex; }
+        .chat-sheet {
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 130; margin: 0 auto; max-width: 480px;
+            height: 70dvh; background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: 22px 22px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,0.6);
+            display: flex; flex-direction: column; transform: translateY(105%); transition: transform 0.28s ease;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .chat-sheet.open { transform: translateY(0); }
+        .chat-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); }
+        .chat-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+        .chat-msg { max-width: 82%; padding: 7px 11px; border-radius: 14px; background: var(--bg-elevated); font-size: 0.9rem; line-height: 1.35; word-wrap: break-word; user-select: text; -webkit-user-select: text; }
+        .chat-msg .who { display: block; font-size: 0.7rem; font-weight: 800; color: var(--primary-bright); margin-bottom: 1px; }
+        .chat-msg.mine { align-self: flex-end; background: color-mix(in srgb, var(--primary) 35%, var(--bg-elevated)); }
+        .chat-msg.mine .who { display: none; }
+        .chat-msg.sys { align-self: center; background: transparent; color: var(--text-secondary); font-size: 0.74rem; padding: 2px; }
+        .chat-msg .when { font-size: 0.62rem; color: var(--text-secondary); margin-left: 6px; }
+        .chat-quick { display: flex; gap: 6px; padding: 6px 12px 0; overflow-x: auto; }
+        .chat-quick button { flex: none; background: var(--bg-main); border: 1px solid var(--border-subtle); border-radius: 999px; padding: 5px 10px; font-size: 0.95rem; cursor: pointer; color: var(--text-primary); }
+        .chat-input-row { display: flex; gap: 8px; padding: 10px 12px 12px; }
         #confetti-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 150; }
 
     </style>
@@ -1245,6 +1290,14 @@
 
     <!-- 1. OYUN AYARLARI VƏ BAŞLANĞIC EKRANI -->
     <div id="screen-setup" class="screen active">
+        <!-- ANA EKRANA ƏLAVƏ ET -->
+        <div class="install-banner" id="install-banner">
+            <img src="icon-192.png" alt="">
+            <div class="ib-text">Oyunu telefonun ana ekranına əlavə et<small id="install-hint">Tətbiq kimi açılsın, internetsiz də işləsin</small></div>
+            <button type="button" class="add-player-btn" onclick="installApp()">📲 Əlavə et</button>
+            <button type="button" class="chip-btn" style="background:transparent; color:var(--text-secondary);" onclick="hideInstallBanner()">✕</button>
+        </div>
+
         <!-- OYNAMA ÜSULU: BİR TELEFON / ONLAYN -->
         <div class="play-mode-switcher">
             <button type="button" class="play-mode-btn active" id="pmode-btn-local" onclick="setPlayMode('local')">📱 Bir Telefonda</button>
@@ -1616,6 +1669,7 @@
             <ul>
                 <li><b>Bir telefonda:</b> telefon əldən-ələ ötürülür, hər kəs öz sözünə baxıb çarxı fırladır.</li>
                 <li><b>Onlayn:</b> aparıcı otaq yaradır, digərləri 5 hərfli kodla öz telefonlarından qoşulur. Sözlər, səsvermə və taymer hər kəsin telefonunda görünür.</li>
+                <li><b>💬 Söhbət:</b> onlayn otaqda sağ aşağıdakı 💬 düyməsi ilə hamı bir-birinə yaza bilər.</li>
                 <li><b>👪 Ailə kodu:</b> hamı bir dəfə eyni ailə kodunu yazsın (məs: ALIYEV). Kimsə otaq açanda, proqramı açıq olan digər telefonlarda bildiriş çıxır — bir toxunuşla qoşulursunuz.</li>
             </ul>
         </div>
@@ -1629,6 +1683,29 @@
         <input type="text" id="invite-name" class="online-input" style="width:100%; margin-bottom:10px; display:none;" maxlength="18" placeholder="Adınızı yazın">
         <button class="btn-primary" onclick="acceptInvite()">✅ Qoşul</button>
         <button class="btn-secondary" onclick="dismissInvite()">Sonra</button>
+    </div>
+</div>
+<!-- SÖHBƏT -->
+<button type="button" class="chat-fab" id="chat-fab" onclick="openChat()" aria-label="Söhbət">💬<span class="chat-badge" id="chat-badge">0</span></button>
+<div class="chat-sheet" id="chat-sheet">
+    <div class="chat-head">
+        <b style="font-size:1rem;">💬 Otaq söhbəti</b>
+        <button class="modal-close" onclick="closeChat()">✕</button>
+    </div>
+    <div class="chat-list" id="chat-list"></div>
+    <div class="chat-quick">
+        <button type="button" onclick="sendChat('😂')">😂</button>
+        <button type="button" onclick="sendChat('👍')">👍</button>
+        <button type="button" onclick="sendChat('🤔')">🤔</button>
+        <button type="button" onclick="sendChat('😱')">😱</button>
+        <button type="button" onclick="sendChat('🕵️ Şübhəlidir!')">🕵️ Şübhəlidir!</button>
+        <button type="button" onclick="sendChat('Mən deyiləm! 🙅')">Mən deyiləm!</button>
+        <button type="button" onclick="sendChat('Hazıram ✅')">Hazıram ✅</button>
+    </div>
+    <div class="chat-input-row">
+        <input type="text" id="chat-input" class="online-input" maxlength="200" placeholder="Mesaj yaz…" enterkeyhint="send"
+            onkeydown="if(event.key==='Enter'){sendChat(this.value);}">
+        <button type="button" class="add-player-btn" style="padding:0 16px; font-size:1rem;" onclick="sendChat(document.getElementById('chat-input').value)">➤</button>
     </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -3029,6 +3106,7 @@
         net.role = null; net.peer = null; net.hostConn = null; net.guests = []; net.code = '';
         hostRound = null; og = null;
         if (typeof stopFamilyBeacon === 'function') stopFamilyBeacon();
+        if (typeof resetChat === 'function') resetChat();
         setTimeout(() => { try { if (peer) peer.destroy(); } catch (e) {} }, 250);
         if (playMode === 'online') playerNames = [];
         if (!silent) {
@@ -3164,10 +3242,12 @@
                 g = { cid, name, conn, online: true };
                 net.guests.push(g);
                 toast(`👋 ${name} qoşuldu`);
+                setTimeout(() => hostRelayChat('', `👋 ${name} otağa qoşuldu`, true), 300);
                 beep(760, 'sine', 0.08);
             }
             conn.on('data', d => hostOnData(g, d));
             sendTo(g, { t: 'welcome', code: net.code, name: g.name });
+            sendTo(g, { t: 'chatHistory', list: chatLog.slice(-50) });
             syncRoster();
             if (hostRound) {
                 const idx = hostRound.slots.findIndex(s => s.cid === g.cid);
@@ -3193,7 +3273,13 @@
 
     function hostOnData(g, d) {
         if (!d || typeof d !== 'object') return;
+        if (d.t === 'chat') {
+            const txt = String(d.text || '').trim().slice(0, 200);
+            if (txt && Date.now() - (g._lastChat || 0) > 500) { g._lastChat = Date.now(); hostRelayChat(g.name, txt); }
+            return;
+        }
         if (d.t === 'sync') {
+            sendTo(g, { t: 'chatHistory', list: chatLog.slice(-50) });
             if (hostRound) {
                 const idx = hostRound.slots.findIndex(s => s.cid === g.cid);
                 if (idx >= 0) sendTo(g, hostRound.cards[idx]);
@@ -3507,6 +3593,12 @@
     function guestOnData(d) {
         if (!d || typeof d !== 'object') return;
         switch (d.t) {
+            case 'chatMsg':
+                addChatMessage(d.m);
+                break;
+            case 'chatHistory':
+                (d.list || []).forEach(m => addChatMessage(m, true));
+                break;
             case 'welcome':
                 restoring = false;
                 saveGuestSession();
@@ -3857,6 +3949,7 @@
             role: 'host', code: net.code, name: net.myName, hostPlays: net.hostPlays, t: Date.now(),
             guests: net.guests.map(g => ({ cid: g.cid, name: g.name })),
             gameType, moleIdx, currentPair, mafiaAssignedRoles, mafiaIsNight, mafiaDayNum,
+            chat: chatLog.slice(-50),
             eliminated: [...eliminatedSet],
             round: R ? {
                 kind: R.kind, slots: R.slots, cards: R.cards, banner: R.banner, phase: R.phase,
@@ -3912,6 +4005,7 @@
         mafiaIsNight = d.mafiaIsNight !== false; mafiaDayNum = d.mafiaDayNum || 1;
         eliminatedSet = new Set(d.eliminated || []);
         $('host-room-code').innerText = net.code;
+        chatLog = Array.isArray(d.chat) ? d.chat : [];
         toast('🔄 Otaq bərpa olunur…', 3000);
 
         if (d.round) {
@@ -3977,6 +4071,132 @@
         });
     }
 
+    // =====================================================================
+    // v17: ANA EKRANA ƏLAVƏ ET (PWA)
+    // =====================================================================
+    let deferredInstall = null;
+    const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNativeApp) {
+        window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+    }
+
+    function maybeShowInstallBanner() {
+        if (isStandalone() || isNativeApp) return;
+        if (localStorage.getItem('kb_install_hidden_v17') === '1') return;
+        if (isIOS) $('install-hint').innerText = 'Safari-də Paylaş ⬆️ → "Ana ekrana əlavə et"';
+        if (deferredInstall || isIOS) $('install-banner').classList.add('show');
+    }
+    window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferredInstall = e;
+        maybeShowInstallBanner();
+    });
+    window.addEventListener('appinstalled', () => { $('install-banner').classList.remove('show'); toast('✅ Oyun ana ekrana əlavə olundu'); });
+
+    async function installApp() {
+        if (deferredInstall) {
+            deferredInstall.prompt();
+            try { await deferredInstall.userChoice; } catch (e) {}
+            deferredInstall = null;
+            $('install-banner').classList.remove('show');
+        } else if (isIOS) {
+            alert('iPhone-da:\n1) Aşağıdakı Paylaş ⬆️ düyməsinə basın\n2) "Ana ekrana əlavə et" seçin\n3) "Əlavə et" basın');
+        } else {
+            alert('Brauzerin menyusunu (⋮) açın və "Ana ekrana əlavə et" və ya "Tətbiqi quraşdır" seçin.');
+        }
+    }
+    function hideInstallBanner() {
+        localStorage.setItem('kb_install_hidden_v17', '1');
+        $('install-banner').classList.remove('show');
+    }
+
+    // =====================================================================
+    // v17: OTAQ SÖHBƏTİ (aparıcı mesajları hamıya ötürür)
+    // =====================================================================
+    let chatLog = [];
+    let chatUnread = 0;
+    let chatOpen = false;
+    let lastChatSent = 0;
+
+    function chatTime(ts) {
+        const d = new Date(ts || Date.now());
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function renderChat() {
+        const list = $('chat-list');
+        if (!chatLog.length) {
+            list.innerHTML = '<div class="chat-msg sys">Hələ mesaj yoxdur. İlk sən yaz! 👋</div>';
+            return;
+        }
+        list.innerHTML = chatLog.map(m => {
+            if (m.sys) return `<div class="chat-msg sys">${esc(m.text)}</div>`;
+            const mine = m.from === net.myName;
+            return `<div class="chat-msg ${mine ? 'mine' : ''}"><span class="who">${esc(m.from)}</span>${esc(m.text)}<span class="when">${chatTime(m.ts)}</span></div>`;
+        }).join('');
+        list.scrollTop = list.scrollHeight;
+    }
+
+    function updateChatFab() {
+        const show = !!net.role && net.peer;
+        $('chat-fab').classList.toggle('show', !!show);
+        if (!show && chatOpen) closeChat();
+        const b = $('chat-badge');
+        b.innerText = chatUnread > 9 ? '9+' : String(chatUnread);
+        b.classList.toggle('show', chatUnread > 0);
+    }
+    setInterval(updateChatFab, 700);
+
+    function openChat() {
+        chatOpen = true; chatUnread = 0;
+        $('chat-sheet').classList.add('open');
+        renderChat(); updateChatFab();
+        setTimeout(() => $('chat-input').focus(), 250);
+    }
+    function closeChat() {
+        chatOpen = false;
+        $('chat-sheet').classList.remove('open');
+        $('chat-input').blur();
+    }
+
+    function addChatMessage(m, fromHistory = false) {
+        if (!m || !m.text) return;
+        if (m.id && chatLog.some(x => x.id === m.id)) return;
+        chatLog.push(m);
+        if (chatLog.length > 80) chatLog = chatLog.slice(-80);
+        if (chatOpen) { renderChat(); return; }
+        if (!fromHistory && !m.sys && m.from !== net.myName) {
+            chatUnread++;
+            updateChatFab();
+            toast(`💬 ${m.from}: ${m.text}`, 2600);
+            beep(990, 'sine', 0.07);
+            buzz(30);
+        }
+    }
+
+    function sendChat(text) {
+        text = String(text || '').trim().slice(0, 200);
+        if (!text || !net.role) return;
+        if (Date.now() - lastChatSent < 700) return;   // çox sürətli yazmanın qarşısı
+        lastChatSent = Date.now();
+        $('chat-input').value = '';
+        if (net.role === 'host') hostRelayChat(net.myName, text);
+        else if (net.hostConn && net.hostConn.open) net.hostConn.send({ t: 'chat', text });
+        else toast('Bağlantı yoxdur, mesaj getmədi');
+    }
+
+    function hostRelayChat(from, text, sys = false) {
+        const m = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), from, text: String(text).slice(0, 200), ts: Date.now(), sys };
+        net.guests.forEach(g => sendTo(g, { t: 'chatMsg', m }));
+        addChatMessage(m);
+        if (typeof saveHostSession === 'function') saveHostSession();
+    }
+
+    function resetChat() { chatLog = []; chatUnread = 0; renderChat(); updateChatFab(); }
+
     loadSavedData();
     syncVisualSettings();
     populateCategoryDropdown();
@@ -3986,6 +4206,7 @@
     setGameType(gameType);
     renderPlayersSetup();
     document.getElementById('online-my-name').value = localStorage.getItem('kb_online_name_v14') || '';
+    setTimeout(maybeShowInstallBanner, 1500);
     document.getElementById('family-code-input').value = localStorage.getItem('kb_family_code_v14') || '';
     onFamilyCodeInput(document.getElementById('family-code-input').value);
     try {
