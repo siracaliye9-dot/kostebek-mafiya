@@ -1273,6 +1273,21 @@
         .player-controls-bar { gap: 8px; }
         .player-controls-bar .add-player-btn { white-space: nowrap; padding: 7px 10px; }
         .player-count-label { font-size: 0.78rem; }
+        .warn-box { margin: 6px 0 14px; }
+        .warn-box-title { font-size: 0.72rem; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; text-align: left; }
+        .warn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .warn-chip {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 12px; cursor: pointer;
+            background: var(--bg-main); border: 1px solid var(--border-subtle); color: var(--text-primary);
+            font-size: 0.82rem; font-weight: 700;
+        }
+        .warn-chip.w1 { border-color: #f59e0b; background: rgba(245, 158, 11, 0.14); }
+        .warn-chip.w2 { opacity: 0.45; text-decoration: line-through; cursor: default; border-color: var(--danger); }
+        .warn-btn {
+            background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d;
+            padding: 6px 9px; border-radius: 9px; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+        }
+        .warn-btn.w1 { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
         .order-btns { display: flex; flex-direction: column; gap: 2px; }
         .order-btn {
             width: 30px; height: 17px; border: none; border-radius: 6px; cursor: pointer;
@@ -1548,6 +1563,8 @@
             <div style="font-size:0.75rem; color:var(--text-secondary);" id="timer-sub-label">qalan vaxt</div>
         </div>
 
+        <div class="warn-box" id="local-warn-box"></div>
+
         <button class="btn-primary" onclick="openVotingScreen()">Səsverməyə Keç</button>
     </div>
 
@@ -1684,6 +1701,7 @@
             <ul>
                 <li><b>Bir telefonda:</b> telefon əldən-ələ ötürülür, hər kəs öz sözünə baxıb çarxı fırladır.</li>
                 <li><b>Onlayn:</b> aparıcı otaq yaradır, digərləri 5 hərfli kodla öz telefonlarından qoşulur. Sözlər, səsvermə və taymer hər kəsin telefonunda görünür.</li>
+                <li><b>⚠️ Xəbərdarlıq:</b> qaydanı pozan oyunçuya (məs: sözü açıq deyən) birinci dəfə xəbərdarlıq verilir, ikinci dəfə oyunu tərk edir və həmin raundda xal ala bilmir.</li>
                 <li><b>💬 Söhbət:</b> onlayn otaqda sağ aşağıdakı 💬 düyməsi ilə hamı bir-birinə yaza bilər.</li>
                 <li><b>👪 Ailə kodu:</b> hamı bir dəfə eyni ailə kodunu yazsın (məs: ALIYEV). Kimsə otaq açanda, proqramı açıq olan digər telefonlarda bildiriş çıxır — bir toxunuşla qoşulursunuz.</li>
             </ul>
@@ -2441,6 +2459,7 @@
 
         clearInterval(timerId);
         eliminatedSet = new Set();
+        resetWarnings();
         const n = playerNames.length;
 
         if (gameType === 'mafia') {
@@ -2591,6 +2610,7 @@
     function toggleMafiaPlayerAlive(idx) {
         if (eliminatedSet.has(idx)) {
             eliminatedSet.delete(idx);
+            if (kickedSet.has(idx)) { kickedSet.delete(idx); warnCounts[idx] = 0; }
         } else {
             eliminatedSet.add(idx);
         }
@@ -2630,14 +2650,17 @@
             card.className = 'mafia-player-card' + (isDead ? ' dead' : '');
             card.innerHTML = `
                 <div style="display:flex; flex-direction:column; gap:2px;">
-                    <span style="font-weight:800; font-size:0.95rem;">${idx + 1}. ${esc(name)}${mafiaBoardBadge(idx)}</span>
+                    <span style="font-weight:800; font-size:0.95rem;">${idx + 1}. ${esc(name)}${warnTag(idx)}${mafiaBoardBadge(idx)}</span>
                     ${(mafiaAdminReveal || isDead)
                         ? `<span class="role-pill-secret">${esc(roleObj.title)}</span>`
                         : `<span style="font-size:0.72rem; color:var(--text-secondary);">Rol gizlidir</span>`}
                 </div>
-                <button type="button" class="kill-toggle-btn ${isDead ? 'revive' : ''}" onclick="toggleMafiaPlayerAlive(${idx})">
-                    ${isDead ? '↩️ Qaytar' : '💀 Oyundan Çıxart'}
-                </button>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    ${isDead ? '' : `<button type="button" class="warn-btn ${warnLevel(idx) === 1 ? 'w1' : ''}" onclick="warnPlayer(${idx})">${warnLevel(idx) === 1 ? '⚠️ 1/2' : '⚠️'}</button>`}
+                    <button type="button" class="kill-toggle-btn ${isDead ? 'revive' : ''}" onclick="toggleMafiaPlayerAlive(${idx})">
+                        ${isDead ? '↩️ Qaytar' : '💀 Çıxart'}
+                    </button>
+                </div>
             `;
             list.appendChild(card);
         });
@@ -2686,7 +2709,7 @@
         titleEl.style.color = (winnerTeam === 'town') ? "#10b981" : "#ef4444";
 
         playerNames.forEach((p, idx) => {
-            if (mafiaAssignedRoles[idx].team === winnerTeam) {
+            if (mafiaAssignedRoles[idx].team === winnerTeam && !kickedSet.has(idx)) {
                 scores[p] = (scores[p] || 0) + 1;
             }
         });
@@ -2743,6 +2766,7 @@
         document.getElementById('first-speaker-tag').innerText = aliveNames.length
             ? `🎤 Birinci danışır: ${aliveNames[Math.floor(Math.random() * aliveNames.length)]}` : '';
         switchScreen('screen-timer');
+        renderLocalWarnBox();
         const clock = document.getElementById('timer-clock');
         const subLbl = document.getElementById('timer-sub-label');
 
@@ -2837,13 +2861,13 @@
         renderVoteGrid();
     }
 
-    function endRoundVictory(teamWon, lastVotedIdx) {
+    function endRoundVictory(teamWon, lastVotedIdx, byKick = false) {
         const titleEl = document.getElementById('result-title');
         const summaryEl = document.getElementById('result-summary');
 
         if (teamWon) {
             playerNames.forEach((p, idx) => {
-                if (idx !== moleIdx) scores[p] = (scores[p] || 0) + 1;
+                if (idx !== moleIdx && !kickedSet.has(idx)) scores[p] = (scores[p] || 0) + 1;
             });
             titleEl.innerText = "🎉 Köstəbək Tapıldı!";
             titleEl.style.color = "#10b981";
@@ -2879,7 +2903,11 @@
 
         summaryEl.innerHTML = `
             <p style="font-size:0.96rem; margin-bottom:12px; line-height:1.4;">
-                ${teamWon
+                ${byKick
+                    ? (teamWon
+                        ? `🟥 Köstəbək <b style="color:#10b981;">${esc(playerNames[moleIdx])}</b> ikinci xəbərdarlığı aldı və oyunu tərk etdi — komanda qazandı (+1 xal).`
+                        : `🟥 <b style="color:#ef4444;">${esc(playerNames[lastVotedIdx])}</b> oyunu tərk etdi və 2 nəfər qaldı — köstəbək <b style="color:var(--accent);">${esc(playerNames[moleIdx])}</b> qalib gəldi (+2 xal).`)
+                    : teamWon
                     ? `Təbriklər! <b style="color:#10b981;">${esc(playerNames[moleIdx])}</b> köstəbək idi və ifşa olundu (+1 xal komandaya).`
                     : `Son seçim də səhv çıxdı (<b style="color:#ef4444;">${esc(playerNames[lastVotedIdx])}</b> günahsız idi)! Oyunda 2 nəfər qaldığı üçün köstəbək <b style="color:var(--accent);">${esc(playerNames[moleIdx])}</b> qalib gəldi (+2 xal).`
                 }
@@ -3357,6 +3385,7 @@
         }
         playerNames = slots.map(s => s.name);
         eliminatedSet = new Set();
+        resetWarnings();
         clearInterval(timerId);
         const fName = (mafiaFactionName || 'Mafiya').trim() || 'Mafiya';
         let banner, cards;
@@ -3430,6 +3459,7 @@
             names: R.slots.map(x => x.name),
             online: R.slots.map(slotOnline),
             out: [...eliminatedSet],
+            warn: R.slots.map((_, i) => warnLevel(i)),
             msg: R.msg, firstSpeaker: R.firstSpeaker,
             timerLeft: R.timerEnd ? Math.max(0, Math.ceil((R.timerEnd - Date.now()) / 1000)) : 0,
             voteCount: voters.filter(i => R.votes.has(i)).length,
@@ -3518,11 +3548,11 @@
         hostStartDiscuss(timerSeconds > 0 ? Math.min(timerSeconds, 60) : 0);
     }
 
-    function hostMoleOver(teamWon, lastIdx) {
+    function hostMoleOver(teamWon, lastIdx, byKick = false) {
         const R = hostRound;
         const moleName = R.slots[moleIdx].name;
         if (teamWon) {
-            R.slots.forEach((s, i) => { if (i !== moleIdx) scores[s.name] = (scores[s.name] || 0) + 1; });
+            R.slots.forEach((s, i) => { if (i !== moleIdx && !kickedSet.has(i)) scores[s.name] = (scores[s.name] || 0) + 1; });
         } else {
             scores[moleName] = (scores[moleName] || 0) + 2;
         }
@@ -3533,7 +3563,11 @@
             kind: 'mole', win: teamWon,
             title: teamWon ? '🎉 Köstəbək Tapıldı!' : '🕵️ Köstəbək Qazandı!',
             color: teamWon ? '#10b981' : '#ef4444',
-            text: teamWon
+            text: byKick
+                ? (teamWon
+                    ? `🟥 Köstəbək ${moleName} ikinci xəbərdarlığı aldı və oyunu tərk etdi — komanda qazandı (+1 xal).`
+                    : `🟥 ${R.slots[lastIdx].name} oyunu tərk etdi, 2 nəfər qaldı — köstəbək ${moleName} qalib gəldi (+2 xal).`)
+                : teamWon
                 ? `${moleName} köstəbək idi və ifşa olundu (+1 xal komandaya).`
                 : `Son seçim də səhv oldu (${R.slots[lastIdx].name} günahsız idi). Köstəbək ${moleName} qalib gəldi (+2 xal).`,
             maj: currentPair[0], mole: currentPair[1]
@@ -3786,6 +3820,11 @@
             }
             if (!isHost) ph += `<p class="status-line" style="margin-top:10px;">Növbəti raundu aparıcı başladacaq…</p>`;
         }
+        if (me >= 0 && s.warn && s.phase !== 'over') {
+            const myW = s.warn[me] || 0;
+            if (myW === 1) ph += `<div class="first-speaker" style="background:rgba(239,68,68,0.15); color:#fca5a5;">⚠️ Sən xəbərdarlıq almısan — bir daha olsa oyunu tərk edəcəksən!</div>`;
+            if (myW >= 2) ph += `<div class="first-speaker" style="background:rgba(239,68,68,0.15); color:#fca5a5;">🟥 İki xəbərdarlıq aldığın üçün bu raundu tərk etdin</div>`;
+        }
         $('og-phase-box').innerHTML = ph;
 
         // Oyunçu / səs düymələri
@@ -3800,7 +3839,10 @@
                 btn.className = 'vote-option-btn' + (isOut ? ' eliminated' : '') + (og.myVote === idx ? ' picked' : '');
                 const tally = (s.tally && s.tally[idx]) ? `<span class="tally-badge">${s.tally[idx]}</span>` : '';
                 const offline = s.online && !s.online[idx] ? ' 📴' : '';
-                btn.innerHTML = `${esc(name)}${idx === me ? ' (sən)' : ''}${offline}${tally}${isOut ? '<span class="eliminated-badge">❌ Oyundan çıxdı</span>' : ''}`;
+                const wl = s.warn ? (s.warn[idx] || 0) : 0;
+                const wtag = wl >= 2 ? ' 🟥' : (wl === 1 ? ' ⚠️' : '');
+                const outLabel = wl >= 2 ? '🟥 Qaydanı pozub tərk etdi' : '❌ Oyundan çıxdı';
+                btn.innerHTML = `${esc(name)}${idx === me ? ' (sən)' : ''}${wtag}${offline}${tally}${isOut ? `<span class="eliminated-badge">${outLabel}</span>` : ''}`;
                 btn.disabled = isOut || !canVote || idx === me;
                 if (!btn.disabled) btn.onclick = () => castVote(idx);
                 else if (!isOut) btn.style.opacity = canVote ? '0.55' : '0.85';
@@ -3818,6 +3860,10 @@
                                                <button class="btn-secondary" onclick="hostStartDiscuss(timerSeconds > 0 ? Math.min(timerSeconds, 60) : 0)">💬 Müzakirəyə Qayıt</button>`;
             else if (s.phase === 'over') h = `<button class="btn-primary" onclick="startNewRound()">🔁 Yeni Raund (Eyni Ayarlar)</button>
                                                <button class="btn-secondary" onclick="goToSetup()">⚙️ Ayarlara / Otağa Qayıt</button>`;
+        }
+        if (isHost && hostRound && hostRound.kind === 'mole' && ['cards', 'discuss', 'vote'].includes(s.phase)) {
+            h = `<div class="warn-box"><div class="warn-box-title">⚠️ Qayda pozana xəbərdarlıq (2-cidə oyunu tərk edir)</div>
+                    <div class="warn-chips">${warnChipsHtml()}</div></div>` + h;
         }
         hc.innerHTML = h;
         $('og-leave-btn').style.display = isHost ? 'none' : 'block';
@@ -3995,6 +4041,7 @@
             guests: net.guests.map(g => ({ cid: g.cid, name: g.name })),
             gameType, moleIdx, currentPair, mafiaAssignedRoles, mafiaIsNight, mafiaDayNum,
             chat: chatLog.slice(-50),
+            warnCounts, kicked: [...kickedSet],
             eliminated: [...eliminatedSet],
             round: R ? {
                 kind: R.kind, slots: R.slots, cards: R.cards, banner: R.banner, phase: R.phase,
@@ -4051,6 +4098,8 @@
         eliminatedSet = new Set(d.eliminated || []);
         $('host-room-code').innerText = net.code;
         chatLog = Array.isArray(d.chat) ? d.chat : [];
+        warnCounts = d.warnCounts || {};
+        kickedSet = new Set(d.kicked || []);
         toast('🔄 Otaq bərpa olunur…', 3000);
 
         if (d.round) {
@@ -4241,6 +4290,94 @@
     }
 
     function resetChat() { chatLog = []; chatUnread = 0; renderChat(); updateChatFab(); }
+
+    // =====================================================================
+    // v18: XƏBƏRDARLIQ — 1-ci: ⚠️ xəbərdarlıq, 2-ci: oyunu tərk edir
+    // =====================================================================
+    let warnCounts = {};
+    let kickedSet = new Set();
+
+    function resetWarnings() { warnCounts = {}; kickedSet = new Set(); }
+    function warnLevel(idx) { return warnCounts[idx] || 0; }
+    function warnTag(idx) {
+        const w = warnLevel(idx);
+        return w >= 2 ? ' 🟥' : (w === 1 ? ' ⚠️' : '');
+    }
+
+    function warnPlayer(idx) {
+        if (idx < 0 || idx >= playerNames.length) return;
+        if (eliminatedSet.has(idx) || kickedSet.has(idx)) return;
+        const name = playerNames[idx];
+        if (warnLevel(idx) === 0) {
+            warnCounts[idx] = 1;
+            toast(`⚠️ ${name} xəbərdarlıq aldı (1/2). Növbəti dəfə oyunu tərk edəcək!`, 3000);
+            beep(420, 'square', 0.15); buzz([60, 40, 60]);
+            if (playMode === 'online' && net.role === 'host' && hostRound) {
+                hostRelayChat('', `⚠️ ${name} xəbərdarlıq aldı (1/2)`, true);
+            }
+            afterWarnChange();
+            return;
+        }
+        if (!confirm(`${name} ikinci xəbərdarlığı alır və oyunu tərk edir. Davam edilsin?`)) return;
+        warnCounts[idx] = 2;
+        kickedSet.add(idx);
+        eliminatedSet.add(idx);
+        beep(220, 'sawtooth', 0.3); buzz([150, 80, 150]);
+        toast(`🟥 ${name} ikinci xəbərdarlığı aldı və oyunu tərk etdi`, 3200);
+        if (playMode === 'online' && net.role === 'host' && hostRound) {
+            hostRelayChat('', `🟥 ${name} ikinci xəbərdarlığı aldı və oyunu tərk etdi`, true);
+        }
+        onPlayerKicked(idx);
+    }
+
+    function afterWarnChange() {
+        renderLocalWarnBox();
+        if ($('screen-mafia-board').classList.contains('active')) renderMafiaBoard();
+        if (playMode === 'online' && net.role === 'host' && hostRound) broadcastState();
+    }
+
+    function onPlayerKicked(idx) {
+        const online = playMode === 'online' && net.role === 'host' && hostRound;
+        if (gameType === 'mafia' || (online && hostRound.kind === 'mafia')) {
+            renderMafiaBoard();
+            if (online) broadcastState();
+            checkMafiaAutoWin();
+            return;
+        }
+        // Köstəbək
+        const remaining = playerNames.length - eliminatedSet.size;
+        if (online) {
+            const R = hostRound;
+            if (idx === moleIdx) { hostMoleOver(true, idx, true); return; }
+            if (remaining <= 2) { hostMoleOver(false, idx, true); return; }
+            R.votes.delete(idx);
+            R.msg = `🟥 ${R.slots[idx].name} qaydanı pozduğu üçün oyunu tərk etdi.`;
+            broadcastState();
+            return;
+        }
+        if (idx === moleIdx) { clearInterval(timerId); endRoundVictory(true, idx, true); return; }
+        if (remaining <= 2) { clearInterval(timerId); endRoundVictory(false, idx, true); return; }
+        renderLocalWarnBox();
+    }
+
+    function renderLocalWarnBox() {
+        const box = $('local-warn-box');
+        if (!box) return;
+        if (playMode === 'online') { box.innerHTML = ''; return; }
+        box.innerHTML = `<div class="warn-box-title">⚠️ Qayda pozana xəbərdarlıq (2-cidə oyunu tərk edir)</div>
+            <div class="warn-chips">${warnChipsHtml()}</div>`;
+    }
+
+    function warnChipsHtml() {
+        return playerNames.map((name, idx) => {
+            const w = warnLevel(idx);
+            const out = eliminatedSet.has(idx);
+            if (out && w < 2) return '';
+            const cls = w >= 2 ? 'w2' : (w === 1 ? 'w1' : '');
+            const icon = w >= 2 ? '🟥' : (w === 1 ? '⚠️' : '⚠️');
+            return `<button type="button" class="warn-chip ${cls}" ${w >= 2 ? 'disabled' : ''} onclick="warnPlayer(${idx})">${icon} ${esc(name)}${w === 1 ? ' (1/2)' : ''}</button>`;
+        }).join('');
+    }
 
     loadSavedData();
     syncVisualSettings();
