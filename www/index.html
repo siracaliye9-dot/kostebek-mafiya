@@ -1270,6 +1270,18 @@
         .chat-quick { display: flex; gap: 6px; padding: 6px 12px 0; overflow-x: auto; }
         .chat-quick button { flex: none; background: var(--bg-main); border: 1px solid var(--border-subtle); border-radius: 999px; padding: 5px 10px; font-size: 0.95rem; cursor: pointer; color: var(--text-primary); }
         .chat-input-row { display: flex; gap: 8px; padding: 10px 12px 12px; }
+        .player-controls-bar { gap: 8px; }
+        .player-controls-bar .add-player-btn { white-space: nowrap; padding: 7px 10px; }
+        .player-count-label { font-size: 0.78rem; }
+        .order-btns { display: flex; flex-direction: column; gap: 2px; }
+        .order-btn {
+            width: 30px; height: 17px; border: none; border-radius: 6px; cursor: pointer;
+            background: var(--bg-elevated); color: var(--primary-bright); font-size: 0.6rem; line-height: 1; padding: 0;
+        }
+        .order-btn:disabled { opacity: 0.2; cursor: default; }
+        .order-btn:active:not(:disabled) { background: var(--primary); color: #fff; }
+        .player-row.just-moved { animation: movedFlash 0.6s ease; }
+        @keyframes movedFlash { 0% { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-main)); } 100% { } }
         #confetti-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 150; }
 
     </style>
@@ -1453,7 +1465,10 @@
             <p class="status-line" id="online-players-note" style="display:none; margin-bottom:8px;">🌐 Onlayn rejimdə oyunçular otağa qoşulduqca avtomatik əlavə olunur.</p>
             <div class="player-controls-bar" id="local-player-controls">
                 <span class="player-count-label" id="player-count-text">Oyunçu sayı: 6</span>
-                <button type="button" class="add-player-btn" onclick="addPlayer()">+ Oyunçu Əlavə Et</button>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="add-player-btn" style="background:color-mix(in srgb, var(--primary) 16%, transparent); border-color:color-mix(in srgb, var(--primary) 40%, transparent); color:var(--primary-bright);" onclick="shufflePlayers()">🔀 Qarışdır</button>
+                    <button type="button" class="add-player-btn" onclick="addPlayer()">+ Əlavə Et</button>
+                </div>
             </div>
             <div class="players-list" id="players-list-container"></div>
         </div>
@@ -2213,6 +2228,10 @@
                 <input type="text" class="player-input" value="${esc(name)}" maxlength="18"
                     oninput="updatePlayerName(${idx}, this.value)" placeholder="Ad daxil edin">
                 <span class="player-score-tag">${sc} xal</span>
+                <div class="order-btns">
+                    <button type="button" class="order-btn" onclick="movePlayer(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="Yuxarı">▲</button>
+                    <button type="button" class="order-btn" onclick="movePlayer(${idx}, 1)" ${idx === playerNames.length - 1 ? 'disabled' : ''} aria-label="Aşağı">▼</button>
+                </div>
                 <button type="button" class="remove-player-btn" onclick="removePlayer(${idx})"
                     ${playerNames.length <= 3 ? 'disabled' : ''}>✕</button>
             `;
@@ -2223,6 +2242,32 @@
     function updatePlayerName(idx, val) {
         playerNames[idx] = val;
         savePlayers();
+    }
+
+    function movePlayer(idx, dir) {
+        const j = idx + dir;
+        if (j < 0 || j >= playerNames.length) return;
+        [playerNames[idx], playerNames[j]] = [playerNames[j], playerNames[idx]];
+        savePlayers();
+        renderPlayersSetup();
+        const rows = document.querySelectorAll('#players-list-container .player-row');
+        if (rows[j]) {
+            rows[j].classList.add('just-moved');
+            rows[j].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+        beep(dir < 0 ? 660 : 520, 'sine', 0.05);
+        buzz(15);
+    }
+
+    function shufflePlayers() {
+        for (let i = playerNames.length - 1; i > 0; i--) {
+            const k = Math.floor(Math.random() * (i + 1));
+            [playerNames[i], playerNames[k]] = [playerNames[k], playerNames[i]];
+        }
+        savePlayers();
+        renderPlayersSetup();
+        toast('🔀 Sıra qarışdırıldı');
+        beep(700, 'triangle', 0.1);
     }
 
     function addPlayer() {
