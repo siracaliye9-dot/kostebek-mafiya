@@ -1288,6 +1288,37 @@
             padding: 6px 9px; border-radius: 9px; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap;
         }
         .warn-btn.w1 { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+        .mafia-timer-box {
+            background: var(--bg-main); border: 1px solid var(--border-subtle); border-radius: 16px;
+            padding: 10px 12px; margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+        }
+        .mafia-timer-box.running { border-color: var(--primary); }
+        .mafia-timer-box.ending { border-color: var(--danger); animation: pulseRed 0.8s ease infinite; }
+        @keyframes pulseRed { 50% { box-shadow: 0 0 0 3px rgba(239,68,68,0.25); } }
+        .mt-left { flex: 1; min-width: 0; }
+        .mt-label { font-size: 0.82rem; font-weight: 800; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mt-digits { font-size: 1.7rem; font-weight: 900; color: var(--primary-bright); font-variant-numeric: tabular-nums; line-height: 1.1; }
+        .mt-btns { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; width: 100%; }
+        .mt-btn {
+            border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary);
+            border-radius: 10px; padding: 8px 9px; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+        }
+        .mt-btn:active { transform: scale(0.95); }
+        .def-btn {
+            background: rgba(99, 102, 241, 0.16); border: 1px solid rgba(99, 102, 241, 0.45); color: var(--primary-bright);
+            padding: 6px 8px; border-radius: 9px; font-size: 0.76rem; font-weight: 800; cursor: pointer;
+        }
+        .peek-btn {
+            background: transparent; border: 1px dashed var(--border-subtle); color: var(--text-secondary);
+            padding: 2px 8px; border-radius: 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; width: fit-content;
+            text-decoration: none;
+        }
+        .mafia-player-card.dead .mafia-name { text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--danger); }
+        .mafia-player-card.dead { text-decoration: none; }
+        .winner-choice { width: 100%; margin-top: 8px; padding: 13px; border-radius: 14px; font-size: 0.98rem; font-weight: 800; cursor: pointer; border: 1.5px solid var(--border-subtle); background: var(--bg-main); color: var(--text-primary); }
+        .winner-choice.town { border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.12); }
+        .winner-choice.mafia { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
+        .winner-choice.solo { border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.12); }
         .order-btns { display: flex; flex-direction: column; gap: 2px; }
         .order-btn {
             width: 30px; height: 17px; border: none; border-radius: 6px; cursor: pointer;
@@ -1602,6 +1633,17 @@
             <button type="button" class="icon-btn" style="flex:1; justify-content:center; padding:9px;" id="toggle-phase-btn" onclick="toggleMafiaPhase()">☀️ Gündüzə Keç</button>
         </div>
 
+        <div class="mafia-timer-box" id="mafia-timer-box">
+            <div class="mt-left">
+                <div class="mt-label" id="mt-label">⏱️ Taymer</div>
+                <div class="mt-digits" id="mt-digits">--:--</div>
+            </div>
+            <div class="mt-btns">
+                <button type="button" class="mt-btn" onclick="startMafiaTimer(60, '💬 Müzakirə')">💬 Müzakirə 60 san</button>
+                <button type="button" class="mt-btn" onclick="startMafiaTimer(30, '🛡️ Müdafiə')">🛡️ Müdafiə 30 san</button>
+                <button type="button" class="mt-btn" onclick="stopMafiaTimer()" aria-label="Dayandır">⏹</button>
+            </div>
+        </div>
         <div id="mafia-online-tools" style="display:none; margin-bottom:6px;">
             <div style="display:flex; gap:8px;">
                 <button type="button" class="icon-btn" style="flex:2; justify-content:center; padding:10px;" id="mafia-vote-toggle-btn" onclick="hostToggleMafiaVote()">🗳️ Telefonlarda Səsverməni Aç</button>
@@ -1739,6 +1781,16 @@
         <input type="text" id="chat-input" class="online-input" maxlength="200" placeholder="Mesaj yaz…" enterkeyhint="send"
             onkeydown="if(event.key==='Enter'){sendChat(this.value);}">
         <button type="button" class="add-player-btn" style="padding:0 16px; font-size:1rem;" onclick="sendChat(document.getElementById('chat-input').value)">➤</button>
+    </div>
+</div>
+<div class="modal-backdrop" id="winner-modal" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="modal-card" style="text-align:center;">
+        <div class="modal-header">
+            <h3 style="font-size:1.15rem; font-weight:800;">🏁 Kim qazandı?</h3>
+            <button class="modal-close" onclick="document.getElementById('winner-modal').classList.remove('open')">✕</button>
+        </div>
+        <p class="sub-text">Qalibi siz seçin — qalib komandanın üzvlərinə +1 xal verilir.</p>
+        <div id="winner-choices"></div>
     </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -2587,6 +2639,8 @@
         mafiaAdminReveal = false;
         mafiaIsNight = true;
         mafiaDayNum = 1;
+        mafiaPeekSet = new Set();
+        stopMafiaTimer(true);
         document.getElementById('toggle-admin-roles-btn').innerText = '👁️ Rolları Göstər (Admin)';
         renderMafiaBoard();
         switchScreen('screen-mafia-board');
@@ -2650,12 +2704,15 @@
             card.className = 'mafia-player-card' + (isDead ? ' dead' : '');
             card.innerHTML = `
                 <div style="display:flex; flex-direction:column; gap:2px;">
-                    <span style="font-weight:800; font-size:0.95rem;">${idx + 1}. ${esc(name)}${warnTag(idx)}${mafiaBoardBadge(idx)}</span>
-                    ${(mafiaAdminReveal || isDead)
-                        ? `<span class="role-pill-secret">${esc(roleObj.title)}</span>`
-                        : `<span style="font-size:0.72rem; color:var(--text-secondary);">Rol gizlidir</span>`}
+                    <span class="mafia-name" style="font-weight:800; font-size:0.95rem;">${idx + 1}. ${esc(name)}${warnTag(idx)}${mafiaBoardBadge(idx)}</span>
+                    ${(mafiaAdminReveal || mafiaPeekSet.has(idx))
+                        ? `<span class="role-pill-secret" style="cursor:pointer;" onclick="toggleMafiaPeek(${idx})">${esc(roleObj.title)}${mafiaPeekSet.has(idx) ? ' 🙈' : ''}</span>`
+                        : (isDead
+                            ? `<button type="button" class="peek-btn" onclick="toggleMafiaPeek(${idx})">👁️ Kartına bax</button>`
+                            : `<span style="font-size:0.72rem; color:var(--text-secondary);">Rol gizlidir</span>`)}
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
+                    ${isDead ? '' : `<button type="button" class="def-btn" onclick="startMafiaTimer(30, '🛡️ Müdafiə: ' + playerNames[${idx}])" aria-label="Müdafiə 30 san">🛡️</button>`}
                     ${isDead ? '' : `<button type="button" class="warn-btn ${warnLevel(idx) === 1 ? 'w1' : ''}" onclick="warnPlayer(${idx})">${warnLevel(idx) === 1 ? '⚠️ 1/2' : '⚠️'}</button>`}
                     <button type="button" class="kill-toggle-btn ${isDead ? 'revive' : ''}" onclick="toggleMafiaPlayerAlive(${idx})">
                         ${isDead ? '↩️ Qaytar' : '💀 Çıxart'}
@@ -2667,6 +2724,9 @@
     }
 
     function checkMafiaAutoWin() {
+        return; // Oyun heç vaxt avtomatik bitmir — qalibi aparıcı özü seçir
+    }
+    function _oldCheckMafiaAutoWin() {
         let aliveMafia = 0, aliveTown = 0, aliveSolo = 0;
         playerNames.forEach((_, idx) => {
             if (!eliminatedSet.has(idx)) {
@@ -2690,6 +2750,29 @@
     }
 
     function finishMafiaManually() {
+        const fName = (mafiaFactionName || 'Mafiya').trim() || 'Mafiya';
+        let html = `<button type="button" class="winner-choice town" onclick="chooseMafiaWinner('town')">🟢 Şəhər (Vətəndaşlar) qazandı</button>
+                    <button type="button" class="winner-choice mafia" onclick="chooseMafiaWinner('mafia')">🔴 ${esc(fName)} qazandı</button>`;
+        const soloTitles = [...new Set(mafiaAssignedRoles.filter(r => r.team === 'solo').map(r => r.title))];
+        soloTitles.forEach((t, i) => {
+            html += `<button type="button" class="winner-choice solo" data-title="${esc(t)}" onclick="chooseMafiaWinner('solo', this.dataset.title)">🟡 ${esc(t)} qazandı</button>`;
+        });
+        html += `<button type="button" class="winner-choice" onclick="chooseMafiaWinner('none')">🤝 Qalib yoxdur (xal verilmir)</button>`;
+        $('winner-choices').innerHTML = html;
+        $('winner-modal').classList.add('open');
+    }
+
+    function chooseMafiaWinner(team, soloTitle) {
+        $('winner-modal').classList.remove('open');
+        stopMafiaTimer(true);
+        const fName = (mafiaFactionName || 'Mafiya').trim() || 'Mafiya';
+        if (team === 'town') endMafiaGame('town', '🎉 Şəhər (Vətəndaşlar) Qazandı!');
+        else if (team === 'mafia') endMafiaGame('mafia', `🧛 ${fName} Qazandı!`);
+        else if (team === 'solo') endMafiaGame('solo', `🏆 ${soloTitle || 'Solo oyunçu'} Qazandı!`, soloTitle);
+        else endMafiaGame('none', '🤝 Oyun bitdi — qalib yoxdur');
+    }
+
+    function _oldFinishMafia() {
         let aliveMafia = 0;
         playerNames.forEach((_, idx) => {
             if (!eliminatedSet.has(idx) && mafiaAssignedRoles[idx].team === 'mafia') aliveMafia++;
@@ -2702,14 +2785,16 @@
         }
     }
 
-    function endMafiaGame(winnerTeam, headingText) {
+    function endMafiaGame(winnerTeam, headingText, soloTitle) {
         const titleEl = document.getElementById('result-title');
         const summaryEl = document.getElementById('result-summary');
         titleEl.innerText = headingText;
-        titleEl.style.color = (winnerTeam === 'town') ? "#10b981" : "#ef4444";
+        titleEl.style.color = (winnerTeam === 'town') ? "#10b981" : (winnerTeam === 'none' ? "var(--text-secondary)" : (winnerTeam === 'solo' ? "#f59e0b" : "#ef4444"));
 
         playerNames.forEach((p, idx) => {
-            if (mafiaAssignedRoles[idx].team === winnerTeam && !kickedSet.has(idx)) {
+            const r = mafiaAssignedRoles[idx];
+            const isWinner = winnerTeam !== 'none' && r.team === winnerTeam && (winnerTeam !== 'solo' || !soloTitle || r.title === soloTitle);
+            if (isWinner && !kickedSet.has(idx)) {
                 scores[p] = (scores[p] || 0) + 1;
             }
         });
@@ -2742,7 +2827,7 @@
         });
 
         summaryEl.innerHTML = `
-            <p style="font-size:0.92rem; margin-bottom:10px;">Qalib komandanın üzvlərinə <b>+1 xal</b> əlavə edildi. Bütün rollar:</p>
+            <p style="font-size:0.92rem; margin-bottom:10px;">${winnerTeam === 'none' ? 'Bu oyunda xal verilmədi.' : 'Qalib komandanın üzvlərinə <b>+1 xal</b> əlavə edildi.'} Bütün rollar:</p>
             <div style="max-height:28dvh; overflow-y:auto;">${rolesRevealHtml}</div>
             <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
                 <div style="font-size:0.78rem; font-weight:800; color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase;">Skor və Əl ilə Qalib Seçimi:</div>
@@ -3460,6 +3545,8 @@
             online: R.slots.map(slotOnline),
             out: [...eliminatedSet],
             warn: R.slots.map((_, i) => warnLevel(i)),
+            mtLabel: mafiaTimer.end ? mafiaTimer.label : '',
+            mtLeft: mafiaTimer.end ? Math.max(0, Math.ceil((mafiaTimer.end - Date.now()) / 1000)) : 0,
             msg: R.msg, firstSpeaker: R.firstSpeaker,
             timerLeft: R.timerEnd ? Math.max(0, Math.ceil((R.timerEnd - Date.now()) / 1000)) : 0,
             voteCount: voters.filter(i => R.votes.has(i)).length,
@@ -3733,6 +3820,7 @@
         const prev = og.s;
         og.s = s;
         og.timerEnd = (s.phase === 'discuss' && s.timerLeft > 0) ? Date.now() + s.timerLeft * 1000 : 0;
+        og.mEnd = (s.mtLeft > 0) ? Date.now() + s.mtLeft * 1000 : 0;
         if (!prev || prev.phase !== s.phase || (prev.voteOpen !== s.voteOpen)) og.myVote = null;
         if (prev && prev.msg !== s.msg && s.msg) og.myVote = null;
         if (prev && prev.phase !== 'over' && s.phase === 'over') {
@@ -3801,6 +3889,7 @@
         } else if (s.phase === 'mafia') {
             ph = `<div class="phase-title">${s.night ? `🌙 Gecə ${s.day}` : `☀️ Gündüz ${s.day}`}</div>
                   <p class="sub-text">${s.night ? 'Şəhər yatır — aparıcını dinləyin.' : 'Müzakirə edin, aparıcı səsverməni aça bilər.'}</p>
+                  ${og.mEnd ? `<div class="first-speaker">${esc(s.mtLabel)} • <span id="og-mtimer">--:--</span></div>` : ''}
                   ${s.voteOpen ? `<div class="first-speaker">🗳️ Səsvermə açıqdır • ${s.voteCount} / ${s.voterTotal}</div>` : ''}
                   ${iAmOut ? '<p class="sub-text" style="margin-top:8px; color:#f87171;">💀 Sən oyundan çıxmısan. Danışma, rolunu açma!</p>' : ''}`;
         } else if (s.phase === 'over' && s.result) {
@@ -3885,6 +3974,12 @@
 
     setInterval(() => {
         if (og && og.s && og.s.phase === 'discuss') updateOnlineTimer();
+        if (og && og.mEnd) {
+            const el = $('og-mtimer');
+            const left = Math.max(0, Math.ceil((og.mEnd - Date.now()) / 1000));
+            if (el) { el.innerText = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; el.style.color = left <= 10 ? 'var(--danger)' : ''; }
+            if (left <= 0) { og.mEnd = 0; buzz([200, 100, 200]); renderOnlineGame(); }
+        }
         const R = hostRound;
         if (net.role === 'host' && R && R.phase === 'discuss' && R.timerEnd && Date.now() >= R.timerEnd) {
             hostOpenVote();
@@ -4377,6 +4472,56 @@
             const icon = w >= 2 ? '🟥' : (w === 1 ? '⚠️' : '⚠️');
             return `<button type="button" class="warn-chip ${cls}" ${w >= 2 ? 'disabled' : ''} onclick="warnPlayer(${idx})">${icon} ${esc(name)}${w === 1 ? ' (1/2)' : ''}</button>`;
         }).join('');
+    }
+
+    // =====================================================================
+    // v19: MAFİYA — gizli kartlar, 💬 60 san / 🛡️ 30 san taymer
+    // =====================================================================
+    let mafiaPeekSet = new Set();
+    function toggleMafiaPeek(idx) {
+        if (mafiaPeekSet.has(idx)) mafiaPeekSet.delete(idx); else mafiaPeekSet.add(idx);
+        renderMafiaBoard();
+        beep(560, 'sine', 0.05);
+    }
+
+    let mafiaTimer = { end: 0, label: '', iv: null, last: -1 };
+    function startMafiaTimer(sec, label) {
+        clearInterval(mafiaTimer.iv);
+        mafiaTimer = { end: Date.now() + sec * 1000, label, iv: null, last: -1 };
+        mafiaTimer.iv = setInterval(tickMafiaTimer, 200);
+        tickMafiaTimer();
+        beep(620, 'triangle', 0.1); buzz(30);
+        if (playMode === 'online' && net.role === 'host' && hostRound) broadcastState();
+    }
+    function stopMafiaTimer(silent) {
+        clearInterval(mafiaTimer.iv);
+        mafiaTimer = { end: 0, label: '', iv: null, last: -1 };
+        const box = $('mafia-timer-box');
+        if (box) { box.classList.remove('running', 'ending'); $('mt-label').innerText = '⏱️ Taymer'; $('mt-digits').innerText = '--:--'; $('mt-digits').style.color = ''; }
+        if (!silent && playMode === 'online' && net.role === 'host' && hostRound) broadcastState();
+    }
+    function tickMafiaTimer() {
+        if (!mafiaTimer.end) return;
+        const left = Math.max(0, Math.ceil((mafiaTimer.end - Date.now()) / 1000));
+        const box = $('mafia-timer-box');
+        $('mt-label').innerText = mafiaTimer.label;
+        $('mt-digits').innerText = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+        $('mt-digits').style.color = left <= 10 ? 'var(--danger)' : '';
+        box.classList.add('running');
+        box.classList.toggle('ending', left <= 10 && left > 0);
+        if (left !== mafiaTimer.last) {
+            if (left <= 5 && left > 0) beep(460, 'sine', 0.07);
+            mafiaTimer.last = left;
+        }
+        if (left <= 0) {
+            clearInterval(mafiaTimer.iv);
+            box.classList.remove('ending');
+            $('mt-label').innerText = mafiaTimer.label + ' — vaxt bitdi!';
+            $('mt-digits').innerText = '00:00';
+            beep(760, 'square', 0.3); setTimeout(() => beep(760, 'square', 0.3), 350);
+            buzz([200, 100, 200]);
+            mafiaTimer.end = 0;
+        }
     }
 
     loadSavedData();
