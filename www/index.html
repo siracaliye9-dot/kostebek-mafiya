@@ -1319,6 +1319,15 @@
         .winner-choice.town { border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.12); }
         .winner-choice.mafia { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
         .winner-choice.solo { border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.12); }
+        .narrator-box {
+            background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 14%, var(--bg-main)), var(--bg-main));
+            border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px;
+        }
+        .narrator-box.speaking { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+        .narr-status { font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin: 6px 0; min-height: 1.2em; }
+        .narr-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
+        .narr-quick { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 2px; }
+        .narr-quick .mt-btn { flex: none; }
         .order-btns { display: flex; flex-direction: column; gap: 2px; }
         .order-btn {
             width: 30px; height: 17px; border: none; border-radius: 6px; cursor: pointer;
@@ -1488,6 +1497,18 @@
                     </div>
 
                     <div class="custom-mode-label-row">
+                        <span>🎙️ Səsli aparıcı:</span>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <select id="narr-wait-select" class="select-sm" onchange="setNarrWait(this.value)">
+                                <option value="8">Fasilə 8 san</option>
+                                <option value="12">Fasilə 12 san</option>
+                                <option value="15">Fasilə 15 san</option>
+                                <option value="20">Fasilə 20 san</option>
+                            </select>
+                            <button type="button" class="icon-btn" onclick="narrTest()">🔈 Sına</button>
+                        </div>
+                    </div>
+                    <div class="custom-mode-label-row">
                         <span>🏷️ Əsas komanda adı (Mafiya / Vampir):</span>
                         <input type="text" id="custom-mafia-faction-input" class="manual-word-input" style="width:130px; padding:5px 8px; font-size:0.78rem;"
                             placeholder="məs: Vampir" oninput="updateMafiaFactionName(this.value)">
@@ -1633,6 +1654,25 @@
             <button type="button" class="icon-btn" style="flex:1; justify-content:center; padding:9px;" id="toggle-phase-btn" onclick="toggleMafiaPhase()">☀️ Gündüzə Keç</button>
         </div>
 
+        <div class="narrator-box" id="narrator-box">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <b style="font-size:0.9rem;">🎙️ Səsli aparıcı</b>
+                <span style="font-size:0.7rem; color:var(--text-secondary);" id="narr-voice-name"></span>
+            </div>
+            <div class="narr-status" id="narr-status">Gecəni başladın — telefon əmrləri özü səsləndirəcək.</div>
+            <div class="narr-row">
+                <button type="button" class="mt-btn" style="background:var(--primary); color:#fff; border-color:transparent; padding:10px;" id="narr-night-btn" onclick="runNightScript()">🌙 Gecəni səsləndir</button>
+                <button type="button" class="mt-btn" onclick="narrSkip()" aria-label="Növbəti">⏭</button>
+                <button type="button" class="mt-btn" onclick="narrStop()" aria-label="Dayandır">⏹</button>
+            </div>
+            <div class="narr-quick">
+                <button type="button" class="mt-btn" onclick="narrSay('Şəhər yatır. Hamı gözlərini yumsun.')">😴 Hamı yatsın</button>
+                <button type="button" class="mt-btn" onclick="narrSay('Səhər açıldı. Şəhər oyanır. Hamı gözlərini açsın.')">☀️ Hamı oyansın</button>
+                <button type="button" class="mt-btn" onclick="narrSay('Müzakirə başlayır. Hər kəs fikrini desin.')">💬 Müzakirə</button>
+                <button type="button" class="mt-btn" onclick="narrSay('Səsvermə vaxtıdır. Şübhələndiyiniz oyunçunu göstərin.')">🗳️ Səsvermə</button>
+                <button type="button" class="mt-btn" onclick="narrSay('Son söz. Müdafiə vaxtıdır.')">🛡️ Son söz</button>
+            </div>
+        </div>
         <div class="mafia-timer-box" id="mafia-timer-box">
             <div class="mt-left">
                 <div class="mt-label" id="mt-label">⏱️ Taymer</div>
@@ -2641,6 +2681,7 @@
         mafiaDayNum = 1;
         mafiaPeekSet = new Set();
         stopMafiaTimer(true);
+        if (typeof narrStop === 'function') { narrStop(); narrSetStatus('Gecəni başladın — telefon əmrləri özü səsləndirəcək.', false); pickNarrVoice(); }
         document.getElementById('toggle-admin-roles-btn').innerText = '👁️ Rolları Göstər (Admin)';
         renderMafiaBoard();
         switchScreen('screen-mafia-board');
@@ -4517,11 +4558,177 @@
             clearInterval(mafiaTimer.iv);
             box.classList.remove('ending');
             $('mt-label').innerText = mafiaTimer.label + ' — vaxt bitdi!';
+            setTimeout(() => speak('Vaxt bitdi.'), 700);
             $('mt-digits').innerText = '00:00';
             beep(760, 'square', 0.3); setTimeout(() => beep(760, 'square', 0.3), 350);
             buzz([200, 100, 200]);
             mafiaTimer.end = 0;
         }
+    }
+
+    // =====================================================================
+    // v20: SƏSLİ APARICI (telefonun öz səsləndirməsi — internet lazım deyil)
+    // =====================================================================
+    let narrWait = Number(localStorage.getItem('kb_narr_wait_v20') || 12);
+    let narrVoice = null;
+    let narrRunId = 0;
+    let narrSkipFn = null;
+
+    function setNarrWait(v) { narrWait = Number(v) || 12; localStorage.setItem('kb_narr_wait_v20', String(narrWait)); }
+
+    function pickNarrVoice() {
+        if (!('speechSynthesis' in window)) return null;
+        const vs = speechSynthesis.getVoices() || [];
+        const by = pref => vs.find(v => (v.lang || '').toLowerCase().replace('_', '-').startsWith(pref));
+        narrVoice = by('az') || by('tr') || null;
+        const lbl = $('narr-voice-name');
+        if (lbl) lbl.innerText = narrVoice ? `Səs: ${narrVoice.lang}` : (vs.length ? 'Türk səsi tapılmadı' : '');
+        return narrVoice;
+    }
+    if ('speechSynthesis' in window) {
+        pickNarrVoice();
+        speechSynthesis.onvoiceschanged = pickNarrVoice;
+    }
+
+    // Türk səsi Azərbaycan hərflərini düz oxusun deyə kiçik uyğunlaşdırma
+    function adaptForVoice(text) {
+        const lang = (narrVoice && narrVoice.lang || '').toLowerCase();
+        if (lang.startsWith('az')) return text;
+        return text.replace(/ə/g, 'e').replace(/Ə/g, 'E').replace(/x/g, 'h').replace(/X/g, 'H').replace(/q/g, 'g').replace(/Q/g, 'G');
+    }
+
+    function cleanRoleName(t) {
+        return String(t || '').replace(/[^\p{L}\p{N}\s'-]/gu, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function speak(text) {
+        return new Promise(resolve => {
+            if (!soundOn || !('speechSynthesis' in window)) { resolve(); return; }
+            try {
+                speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(adaptForVoice(text));
+                if (!narrVoice) pickNarrVoice();
+                if (narrVoice) { u.voice = narrVoice; u.lang = narrVoice.lang; } else { u.lang = 'tr-TR'; }
+                u.rate = 0.92; u.pitch = 0.9; u.volume = 1;
+                let done = false;
+                const finish = () => { if (!done) { done = true; resolve(); } };
+                u.onend = finish; u.onerror = finish;
+                setTimeout(finish, 1500 + text.length * 110);   // bəzi telefonlarda "bitdi" siqnalı gəlmir
+                speechSynthesis.speak(u);
+            } catch (e) { resolve(); }
+        });
+    }
+
+    function narrSetStatus(t, speaking) {
+        const st = $('narr-status'); if (st) st.innerText = t;
+        const box = $('narrator-box'); if (box) box.classList.toggle('speaking', !!speaking);
+    }
+
+    async function narrSay(text) {
+        if (!soundOn) { toast('🔇 Səs bağlıdır — yuxarıdakı 🔊 düyməsini açın'); return; }
+        narrSetStatus('🗣️ ' + text, true);
+        await speak(text);
+        narrSetStatus('Gecəni başladın — telefon əmrləri özü səsləndirəcək.', false);
+    }
+
+    function narrTest() { pickNarrVoice(); narrSay('Salam! Mən sizin aparıcınızam. Gecə düşdü, şəhər yatır.'); }
+
+    function narrWaitSec(sec, runId, label) {
+        return new Promise(resolve => {
+            const end = Date.now() + sec * 1000;
+            const iv = setInterval(() => {
+                if (runId !== narrRunId) { clearInterval(iv); resolve(false); return; }
+                const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+                narrSetStatus(`${label} — ${left} san (⏭ keç)`, false);
+                if (left <= 0) { clearInterval(iv); narrSkipFn = null; resolve(true); }
+            }, 250);
+            narrSkipFn = () => { clearInterval(iv); narrSkipFn = null; resolve(true); };
+        });
+    }
+
+    function narrSkip() {
+        if (narrSkipFn) narrSkipFn();
+        else if ('speechSynthesis' in window) speechSynthesis.cancel();
+    }
+
+    function narrStop() {
+        narrRunId++;
+        narrSkipFn = null;
+        try { speechSynthesis.cancel(); } catch (e) {}
+        narrSetStatus('Dayandırıldı.', false);
+        $('narr-night-btn').disabled = false;
+    }
+
+    function buildNightSteps() {
+        const firstNight = mafiaDayNum === 1;
+        const fName = cleanRoleName(mafiaFactionName) || 'Mafiya';
+        const steps = [];
+        const hasMafia = mafiaAssignedRoles.some(r => r.team === 'mafia');
+        if (hasMafia) {
+            steps.push({
+                open: firstNight ? `${fName} gözlərini açsın və bir-birini tanısın.` : `${fName} gözlərini açsın və qurbanını seçsin.`,
+                close: `${fName} gözlərini yumsun.`, label: `🔴 ${fName}`
+            });
+        }
+        // Mafiya komandasından olmayan xüsusi rollar (vətəndaşdan başqa)
+        const citizen = (citizenRoleTitle || '').trim();
+        const seen = new Map();
+        mafiaAssignedRoles.forEach(r => {
+            if (r.team === 'mafia' || r.title === citizen || r.title === (citizen || '👨‍🌾 Vətəndaş')) return;
+            seen.set(r.title, (seen.get(r.title) || 0) + 1);
+        });
+        seen.forEach((count, title) => {
+            const name = cleanRoleName(title) || 'Xüsusi rol';
+            const def = mafiaRolesList.find(x => x.title.trim() === title);
+            const id = def ? def.id : '';
+            const many = count > 1;
+            let action;
+            if (firstNight) action = many ? 'bir-birini tanısın' : 'aparıcıya özünü göstərsin';
+            else if (id === 'commissar') action = 'yoxlamaq istədiyi oyunçunu göstərsin';
+            else if (id === 'doctor') action = 'xilas edəcəyi oyunçunu göstərsin';
+            else if (id === 'maniac') action = 'qurbanını seçsin';
+            else action = 'seçimini etsin';
+            const plural = many ? (/[aıou][^aıoueəiöü]*$/i.test(name) ? 'lar' : 'lər') : '';
+            steps.push({ open: `${name}${plural} gözlərini açsın və ${action}.`, close: `${name}${plural} gözlərini yumsun.`, label: `🎭 ${name}` });
+        });
+        return steps;
+    }
+
+    async function runNightScript() {
+        if (!soundOn) { toast('🔇 Səs bağlıdır — yuxarıdakı 🔊 düyməsini açın'); return; }
+        if (!('speechSynthesis' in window)) { toast('Bu telefon səsləndirməni dəstəkləmir'); return; }
+        const runId = ++narrRunId;
+        $('narr-night-btn').disabled = true;
+        stopMafiaTimer(true);
+        if (!mafiaIsNight) toggleMafiaPhase();
+        requestWake();
+        const steps = buildNightSteps();
+        const ORD = ['Birinci', 'İkinci', 'Üçüncü', 'Dördüncü', 'Beşinci', 'Altıncı', 'Yeddinci', 'Səkkizinci', 'Doqquzuncu', 'Onuncu'];
+        const ordWord = ORD[mafiaDayNum - 1] || 'Yeni';
+        const intro = `${ordWord} gecə düşdü. Şəhər yatır. Hamı gözlərini yumsun.`;
+        narrSetStatus('🗣️ ' + intro, true);
+        await speak(intro);
+        if (runId !== narrRunId) return;
+        if (!(await narrWaitSec(3, runId, '😴 Hamı gözlərini yumur'))) return;
+        for (const st of steps) {
+            if (runId !== narrRunId) return;
+            narrSetStatus('🗣️ ' + st.open, true);
+            await speak(st.open);
+            if (runId !== narrRunId) return;
+            if (!(await narrWaitSec(narrWait, runId, st.label))) return;
+            narrSetStatus('🗣️ ' + st.close, true);
+            await speak(st.close);
+            if (runId !== narrRunId) return;
+            if (!(await narrWaitSec(2, runId, '…'))) return;
+        }
+        const outro = 'Səhər açıldı. Şəhər oyanır. Hamı gözlərini açsın.';
+        narrSetStatus('🗣️ ' + outro, true);
+        await speak(outro);
+        if (runId !== narrRunId) return;
+        if (mafiaIsNight) toggleMafiaPhase();
+        narrSetStatus('☀️ Gündüz başladı. Gecə nə olduğunu elan edin.', false);
+        $('narr-night-btn').disabled = false;
+        buzz([80, 60, 80]);
     }
 
     loadSavedData();
@@ -4534,6 +4741,7 @@
     renderPlayersSetup();
     document.getElementById('online-my-name').value = localStorage.getItem('kb_online_name_v14') || '';
     setTimeout(maybeShowInstallBanner, 1500);
+    document.getElementById('narr-wait-select').value = String(narrWait);
     document.getElementById('family-code-input').value = localStorage.getItem('kb_family_code_v14') || '';
     onFamilyCodeInput(document.getElementById('family-code-input').value);
     try {
